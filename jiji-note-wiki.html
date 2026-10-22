@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>時事ノート Wiki版</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>html{color-scheme:light}body{margin:0;-webkit-text-size-adjust:100%}[hidden]{display:none!important}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+<style>
+/* Layout: one study-notebook column; controls on top, then a month-by-month clipping list or a generated worksheet */
+:root{
+  --paper:#f2f4f8; --sheet:#ffffff; --ink:#1c2333; --muted:#5b6477; --line:#d5dae4;
+  --pen:#2851c4; --pen-soft:#e3e9fa; --mark:#ffe56b; --mask:#d63a3f; --ok:#1f8a4c; --ng:#c8363b;
+  --c-pol:#3a62d6; --c-eco:#21945a; --c-int:#8a4fd0; --c-soc:#e07a1f; --c-dis:#b5432f; --c-sci:#178a96; --c-spo:#d94a87;
+  --f-display:"Dela Gothic One","Hiragino Sans","Yu Gothic",sans-serif;
+  --f-body:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic","Meiryo",sans-serif;
+  --f-num:"IBM Plex Mono",ui-monospace,"SFMono-Regular",monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#11151d; --sheet:#1a1f2a; --ink:#e7eaf0; --muted:#9aa3b5; --line:#2e3545;
+  --pen:#8aa8ff; --pen-soft:#24304d; --mark:#6a5710; --mask:#c2464a; --ok:#4cc27f; --ng:#ff6b6f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --paper:#11151d; --sheet:#1a1f2a; --ink:#e7eaf0; --muted:#9aa3b5; --line:#2e3545;
+  --pen:#8aa8ff; --pen-soft:#24304d; --mark:#6a5710; --mask:#c2464a; --ok:#4cc27f; --ng:#ff6b6f; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--paper);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.7}
+.wrap{max-width:860px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px;display:flex;flex-direction:column;gap:22px}
+header h1{font-family:var(--f-display);font-weight:400;font-size:clamp(28px,6vw,40px);line-height:1.15;margin:0;letter-spacing:.02em}
+header h1 .yr{color:var(--pen)}
+header p{margin:6px 0 0;color:var(--muted);font-size:14px}
+.panel{background:var(--sheet);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lbl{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.08em;min-width:44px}
+select,button{font:inherit;color:inherit}
+select{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-family:var(--f-body)}
+.btn{border:1px solid var(--line);background:var(--paper);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+.btn:hover{border-color:var(--pen)}
+.btn.on{background:var(--pen);border-color:var(--pen);color:var(--sheet)}
+.btn.main{background:var(--pen);border-color:var(--pen);color:var(--sheet);border-radius:8px;padding:8px 18px;font-weight:700}
+button:focus-visible,select:focus-visible,.key:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+.chip{display:inline-flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line)}
+.tab{background:none;border:0;padding:8px 16px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
+.tab.on{color:var(--ink);border-color:var(--pen)}
+.summary{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--muted);align-items:center;justify-content:space-between}
+.summary b{color:var(--ink);font-family:var(--f-num)}
+.month{display:flex;flex-direction:column;gap:10px}
+.month h2{font-family:var(--f-display);font-weight:400;font-size:20px;margin:6px 0 0;display:flex;align-items:baseline;gap:10px}
+.month h2 small{font-family:var(--f-body);font-size:12px;color:var(--muted)}
+.item{background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}
+.date{font-family:var(--f-num);font-size:13px;color:var(--muted);padding-top:2px;font-variant-numeric:tabular-nums}
+.body{min-width:0}
+.meta{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.cat{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.imp{letter-spacing:1px;color:var(--pen)}
+.item h3{margin:2px 0 2px;font-size:16px;line-height:1.5}
+.item p{margin:0;font-size:14px}
+.key{background:linear-gradient(transparent 45%,var(--mark) 45%);font-weight:700;padding:0 1px;border-radius:2px}
+.masked .key{background:var(--mask);color:transparent;cursor:pointer;user-select:none}
+.masked .key.open{background:linear-gradient(transparent 45%,var(--mark) 45%);color:inherit}
+.empty{padding:28px;text-align:center;color:var(--muted);background:var(--sheet);border:1px dashed var(--line);border-radius:8px}
+.qhead{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.qlist{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none;counter-reset:q}
+.q{background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:12px 14px;counter-increment:q;display:flex;flex-direction:column;gap:8px}
+.q .qt::before{content:"問" counter(q) "　";font-family:var(--f-display);color:var(--pen)}
+.q .qt{font-weight:500}
+.q .src{font-size:12px;color:var(--muted)}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+@media (max-width:480px){.choices{grid-template-columns:1fr}}
+.choice{text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:7px 10px;cursor:pointer}
+.choice:hover:not(:disabled){border-color:var(--pen)}
+.choice.right{border-color:var(--ok);color:var(--ok);font-weight:700}
+.choice.wrong{border-color:var(--ng);color:var(--ng);text-decoration:line-through}
+.choice:disabled{cursor:default}
+.ans{font-size:14px}
+.ans .a{font-weight:700;color:var(--pen)}
+.reveal{align-self:flex-start}
+.score{font-family:var(--f-num);font-size:14px}
+.ai{background:var(--pen-soft);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.ai h3{margin:0;font-size:15px}
+.ai pre{white-space:pre-wrap;font-family:var(--f-body);margin:0;font-size:14px;line-height:1.8}
+.note{font-size:12px;color:var(--muted)}
+footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:14px}
+footer a{color:var(--pen)}
+@media (prefers-reduced-motion:no-preference){.item,.q{animation:in .25s ease both}@keyframes in{from{transform:translateY(4px)}to{transform:none}}}
+</style>
+</head>
+<body>
+<style>
+.search{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.status{font-size:13px;padding:10px 12px;border-radius:8px;background:var(--paper);border:1px solid var(--line);color:var(--muted)}
+.status.err{color:var(--ng)}
+.missing{background:var(--sheet);border:1px dashed var(--line);border-radius:8px;padding:14px;color:var(--muted);font-size:14px}
+.srcs{font-size:12px;color:var(--muted)}
+.srcs a,footer a{color:var(--pen)}
+.item p{line-height:1.75}
+.btn:disabled{opacity:.5;cursor:default}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>時事ノート <span class="yr">Wiki版</span></h1>
+    <p>期間を選んで「表示する」を押すと、Wikipedia日本語版「最近の出来事」からその間の出来事を読み込みます。リンクになっている語が重要語。問題もそこから自動でつくります。</p>
+  </header>
+
+  <section class="panel" aria-label="条件">
+    <div class="search">
+      <span class="lbl">期間</span>
+      <select id="from" aria-label="開始月"></select>
+      <span>〜</span>
+      <select id="to" aria-label="終了月"></select>
+      <button class="btn main" id="go">表示する</button>
+    </div>
+    <div class="row" id="presets">
+      <span class="lbl">早選び</span>
+      <button class="btn" data-p="1">今月</button>
+      <button class="btn" data-p="3">直近3か月</button>
+      <button class="btn" data-p="6">直近6か月</button>
+      <button class="btn" data-p="12">直近1年</button>
+    </div>
+    <div class="row">
+      <span class="lbl">絞り込み</span>
+      <input id="kw" type="search" placeholder="キーワード（例：選挙、日本）" style="flex:1;min-width:0;font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--paper);color:var(--ink)">
+      <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="jpOnly">日本関連のみ</label>
+    </div>
+    <div class="status" id="status" aria-live="polite">期間を選んで「表示する」を押してください。</div>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab on" id="tabList" role="tab" aria-selected="true">出来事一覧</button>
+    <button class="tab" id="tabQuiz" role="tab" aria-selected="false">問題をつくる</button>
+  </nav>
+
+  <section id="viewList" style="display:flex;flex-direction:column;gap:18px">
+    <div class="summary">
+      <span id="count"></span>
+      <button class="btn" id="maskBtn">赤シートモード</button>
+    </div>
+    <div id="list" style="display:flex;flex-direction:column;gap:22px"></div>
+  </section>
+
+  <section id="viewQuiz" hidden style="display:flex;flex-direction:column;gap:16px">
+    <div class="panel">
+      <div class="row">
+        <span class="lbl">形式</span>
+        <button class="btn on" data-qt="mix">ミックス</button>
+        <button class="btn" data-qt="one">一問一答</button>
+        <button class="btn" data-qt="four">4択</button>
+      </div>
+      <div class="row">
+        <span class="lbl">問題数</span>
+        <button class="btn" data-qn="5">5問</button>
+        <button class="btn on" data-qn="10">10問</button>
+        <button class="btn" data-qn="20">20問</button>
+      </div>
+      <div class="row">
+        <button class="btn main" id="gen">問題をつくる</button>
+        <button class="btn" id="copy">問題文をコピー</button>
+        <span class="note" id="copyMsg" aria-live="polite"></span>
+      </div>
+    </div>
+    <div class="qhead"><span class="score" id="score"></span></div>
+    <ol class="qlist" id="qlist"></ol>
+  </section>
+
+  <footer>
+    出来事の文章は <a href="https://ja.wikipedia.org/" target="_blank" rel="noopener">Wikipedia日本語版</a>「Portal:最近の出来事」から読み込んでいます（<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ja" target="_blank" rel="noopener">CC BY-SA 4.0</a>）。Wikipediaは誰でも編集できるため、内容の正確さは保証されません。テストに使う前に新聞や教科書会社の資料でも確かめてください。
+  </footer>
+</div>
+
+<script>
+const API="https://ja.wikipedia.org/w/api.php";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nowJ=new Date(Date.now()+9*3600e3);
+const THIS=nowJ.toISOString().slice(0,7);
+const addM=(m,n)=>{let y=+m.slice(0,4),mo=+m.slice(5)-1+n;y+=Math.floor(mo/12);mo=((mo%12)+12)%12;return y+"-"+String(mo+1).padStart(2,"0")};
+const label=m=>`${+m.slice(0,4)}年${+m.slice(5)}月`;
+const range=(a,b)=>{if(a>b)[a,b]=[b,a];const r=[];for(let m=a;m<=b;m=addM(m,1))r.push(m);return r};
+const MONTHS=[];for(let m="2015-01";m<=THIS;m=addM(m,1))MONTHS.push(m);
+
+const st={from:addM(THIS,-2),to:THIS,mask:false,qt:"mix",qn:10,tab:"list",kw:"",jp:false};
+try{Object.assign(st,JSON.parse(localStorage.getItem("jiji-wiki")||"{}"))}catch(e){}
+if(!MONTHS.includes(st.from))st.from=addM(THIS,-2);if(!MONTHS.includes(st.to))st.to=THIS;
+function save(){try{localStorage.setItem("jiji-wiki",JSON.stringify(st))}catch(e){}}
+
+for(const id of ["#from","#to"]){const el=$(id);[...MONTHS].reverse().forEach(m=>{const o=document.createElement("option");o.value=m;o.textContent=label(m);el.append(o)})}
+
+// ---------- Wikipedia 読み込み ----------
+const pageTitle=m=>`Portal:最近の出来事/${+m.slice(0,4)}年${+m.slice(5)}月`;
+const pageUrl=m=>"https://ja.wikipedia.org/wiki/"+encodeURIComponent(pageTitle(m).replace(/ /g,"_"));
+const mem={};
+function cacheGet(m){
+  if(mem[m])return mem[m];
+  try{const c=JSON.parse(localStorage.getItem("jw:"+m)||"null");
+    if(c&&(m<THIS||Date.now()-c.at<60*60e3)){mem[m]=c;return c}}catch(e){}
+  return null;
+}
+function cachePut(m,v){mem[m]=v;try{localStorage.setItem("jw:"+m,JSON.stringify(v))}catch(e){}}
+
+async function loadMonth(m){
+  const c=cacheGet(m);if(c)return c;
+  const u=`${API}?action=parse&format=json&formatversion=2&origin=*&redirects=1&prop=text&disablelimitreport=1&disableeditsection=1&page=${encodeURIComponent(pageTitle(m))}`;
+  const r=await fetch(u);if(!r.ok)throw new Error("通信エラー("+r.status+")");
+  const j=await r.json();
+  if(j.error){const v={m,at:Date.now(),missing:j.error.code==="missingtitle",events:[]};cachePut(m,v);return v}
+  const v={m,at:Date.now(),events:parseEvents(j.parse.text,m)};cachePut(m,v);return v;
+}
+
+const CATWORDS=["政治","経済","国際","社会","科学","技術","科学技術","スポーツ","文化","芸能","訃報","災害","事件","事故","気象","天文","宇宙","医療","教育","外交","軍事","選挙","裁判","環境","交通","IT","ビジネス","芸術","音楽","映画"];
+function cleanText(el){
+  const c=el.cloneNode(true);
+  c.querySelectorAll("sup,style,script,.reference,.mw-editsection,ul,ol").forEach(x=>x.remove());
+  return c.textContent.replace(/\s+/g," ").replace(/[（(][^（）()]{0,40}(新聞|通信|NHK|ニュース|放送|Reuters|ロイター|AFP|BBC|CNN|時事|共同|毎日|朝日|読売|産経|日経|Yahoo)[^（）()]{0,20}[）)]/g,"").replace(/\[[0-9０-９]+\]/g,"").trim();
+}
+function linksOf(el){
+  const out=[];
+  el.querySelectorAll(":scope > a, :scope > b > a, :scope > i > a, :scope > span > a").forEach(a=>{
+    const href=a.getAttribute("href")||"";const t=a.textContent.trim();
+    if(!href.startsWith("./")&&!href.startsWith("/wiki/"))return;
+    const title=decodeURIComponent(href.replace(/^\.\/|^\/wiki\//,""));
+    if(/^[^:]+:/.test(title)&&!/^[0-9]/.test(title))return;     // Portal: / Category: などは除外
+    if(t.length<2||t.length>24)return;
+    if(/^[0-9０-９年月日時分\s]+$/.test(t))return;               // 日付リンクは除外
+    if(/^(?:[0-9]{1,2}月[0-9]{1,2}日|[0-9]{4}年)$/.test(t))return;
+    out.push(t);
+  });
+  return [...new Set(out)];
+}
+function parseEvents(html,m){
+  const doc=new DOMParser().parseFromString(html,"text/html");
+  const root=doc.querySelector(".mw-parser-output")||doc.body;
+  root.querySelectorAll(".navbox,.toc,#toc,.mw-references-wrap,.reflist,table.vertical-navbox,.sister,.metadata").forEach(x=>x.remove());
+  const mo=+m.slice(5);const events=[];
+  let day=null,cat="";
+  const dateRe=new RegExp(`(?:^|[^0-9])${mo}月\\s*([0-9]{1,2})日`);
+  const walker=doc.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);
+  let n;
+  while((n=walker.nextNode())){
+    const tag=n.tagName;
+    const isHead=/^H[2-6]$/.test(tag)||tag==="DT"||(tag==="P"&&n.children.length===1&&/^(B|STRONG)$/.test(n.firstElementChild.tagName)&&n.textContent.trim().length<30)||n.classList.contains("mw-heading");
+    if(isHead){
+      const t=n.textContent.replace(/\[編集\]/g,"").trim();
+      const dm=t.match(dateRe);
+      if(dm&&t.length<30){day=+dm[1];cat="";continue}
+      const cw=t.replace(/[【】\[\]「」：:・\s]/g,"");
+      if(cw.length<=8&&CATWORDS.some(w=>cw.includes(w))){cat=cw;continue}
+      continue;
+    }
+    if(tag!=="LI")continue;
+    if(n.parentElement&&n.parentElement.closest("li"))continue; // 入れ子は親にまとめる
+    const text=cleanText(n);if(text.length<12)continue;
+    let d=day;const lm=text.match(new RegExp(`^${mo}月\\s*([0-9]{1,2})日`));if(lm)d=+lm[1];
+    let c=cat;const cm=text.match(/^【([^】]{1,8})】/);if(cm)c=cm[1];
+    const subs=[...n.querySelectorAll(":scope > ul > li, :scope > ol > li")].map(cleanText).filter(t=>t.length>8);
+    const links=linksOf(n);
+    events.push({m,d,c,text:text.replace(/^【[^】]{1,8}】\s*/,"").replace(new RegExp(`^${mo}月\\s*[0-9]{1,2}日\\s*[-－–：:]?\\s*`),""),subs,links});
+  }
+  return events.filter(e=>e.d||events.every(x=>!x.d)); // 日付が取れたものを優先
+}
+
+// ---------- 表示 ----------
+let data=[];
+function visible(){
+  const kw=st.kw.trim();
+  return data.filter(e=>{
+    const all=e.text+" "+e.subs.join(" ");
+    if(kw&&!kw.split(/\s+/).every(w=>all.includes(w)))return false;
+    if(st.jp&&!/日本|政府|首相|内閣|国会|衆議院|参議院|都道府県|県|知事|市長|円相場|日銀|自衛隊|皇室|与党|野党|自民|立憲|公明|維新|国民民主|共産/.test(all))return false;
+    return true;
+  });
+}
+function highlight(text,links){
+  let h=esc(text);
+  links.slice().sort((a,b)=>b.length-a.length).forEach(k=>{const ek=esc(k);const i=h.indexOf(ek);if(i>=0&&!/<[^>]*$/.test(h.slice(0,i)))h=h.slice(0,i)+`<span class="key" tabindex="0">${ek}</span>`+h.slice(i+ek.length)});
+  return h;
+}
+let months=[],monthInfo={};
+function renderList(){
+  const L=$("#list");L.innerHTML="";L.classList.toggle("masked",st.mask);
+  const v=visible();
+  $("#count").innerHTML=months.length?`${label(months[0])}〜${label(months[months.length-1])}　<b>${v.length}</b> 件`:"";
+  if(!months.length){L.innerHTML='<div class="empty">期間を選んで「表示する」を押すと、ここに出来事が並びます。</div>';return}
+  [...months].reverse().forEach(m=>{
+    const sec=document.createElement("section");sec.className="month";
+    const ev=v.filter(e=>e.m===m).sort((a,b)=>(b.d||0)-(a.d||0));
+    const info=monthInfo[m]||{};
+    sec.innerHTML=`<h2>${label(m)}<small>${info.loading?"読み込み中":info.error?"失敗":info.missing?"ページなし":ev.length+"件"}</small></h2><div class="srcs">出典：<a href="${pageUrl(m)}" target="_blank" rel="noopener">Wikipedia「${esc(pageTitle(m))}」</a></div>`;
+    if(info.error){sec.insertAdjacentHTML("beforeend",`<div class="missing">読み込めませんでした（${esc(info.error)}）。通信状況を確かめて「表示する」をもう一度押してください。</div>`)}
+    else if(info.missing){sec.insertAdjacentHTML("beforeend",`<div class="missing">Wikipediaにこの月のページがまだありません。</div>`)}
+    else if(!info.loading&&!ev.length){sec.insertAdjacentHTML("beforeend",`<div class="missing">${data.some(e=>e.m===m)?"絞り込みに合う出来事はありません。":"この月のページから出来事を読み取れませんでした。上の出典リンクから直接見てください。"}</div>`)}
+    ev.forEach(e=>{
+      const el=document.createElement("article");el.className="item";
+      el.innerHTML=`<div class="date">${e.d?`${+m.slice(5)}/${e.d}`:"—"}</div><div class="body">${e.c?`<div class="meta"><span class="cat">${esc(e.c)}</span></div>`:""}<p>${highlight(e.text,e.links)}</p>${e.subs.length?`<ul class="note" style="margin:4px 0 0;padding-left:1.2em">${e.subs.slice(0,4).map(s=>`<li>${esc(s)}</li>`).join("")}</ul>`:""}</div>`;
+      sec.append(el);
+    });
+    L.append(sec);
+  });
+}
+$("#list").addEventListener("click",e=>{const k=e.target.closest(".key");if(k&&st.mask)k.classList.toggle("open")});
+$("#list").addEventListener("keydown",e=>{const k=e.target.closest(".key");if(k&&st.mask&&(e.key==="Enter"||e.key===" ")){e.preventDefault();k.classList.toggle("open")}});
+
+async function go(){
+  months=range(st.from,st.to);
+  if(months.length>24){months=months.slice(-24);$("#status").textContent="一度に表示できるのは24か月までです。新しい方から24か月を表示します。"}
+  monthInfo={};months.forEach(m=>monthInfo[m]={loading:!cacheGet(m)});
+  data=[];renderList();
+  const s=$("#status");s.classList.remove("err");s.textContent=`${label(months[0])}〜${label(months[months.length-1])}を読み込んでいます…`;
+  $("#go").disabled=true;
+  let fails=0;
+  await Promise.all(months.map(async m=>{
+    try{const v=await loadMonth(m);monthInfo[m]={missing:v.missing};data=data.concat(v.events)}
+    catch(err){fails++;monthInfo[m]={error:err.message||"読み込み失敗"}}
+    renderList();
+  }));
+  $("#go").disabled=false;
+  s.classList.toggle("err",fails>0);
+  s.textContent=fails?`${fails}か月分を読み込めませんでした。インターネットにつながっているか確かめてください。`:`${data.length}件の出来事を読み込みました。`;
+  quiz=[];if(st.tab==="quiz")genQuiz();
+}
+
+// ---------- 問題 ----------
+let quiz=[];
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function pickKey(e){
+  const ks=e.links.filter(k=>e.text.includes(k)&&!/^(日本|アメリカ合衆国|アメリカ|中国|政府)$/.test(k));
+  if(!ks.length)return null;
+  return ks.sort((a,b)=>b.length-a.length)[Math.random()*Math.min(3,ks.length)|0];
+}
+function genQuiz(){
+  const pool=shuffle(visible()).filter(e=>e.links.length&&e.text.length<220);
+  const allKeys=[...new Set(data.flatMap(e=>e.links))];
+  quiz=[];
+  for(const e of pool){
+    if(quiz.length>=st.qn)break;
+    const k=pickKey(e);if(!k)continue;
+    const type=st.qt==="mix"?(quiz.length%2?"four":"one"):st.qt;
+    let choices=null;
+    if(type==="four"){
+      const isNum=/[0-9０-９]/.test(k);
+      const sim=allKeys.filter(x=>x!==k&&!e.text.includes(x)&&(/[0-9０-９]/.test(x)===isNum)&&Math.abs(x.length-k.length)<=6);
+      const d=shuffle(sim).slice(0,3);
+      if(d.length<3)continue;
+      choices=shuffle([k,...d]);
+    }
+    quiz.push({e,k,type,choices,picked:null,open:false,q:e.text.replace(k,"（　　）")});
+  }
+  quiz.sort((a,b)=>a.e.m.localeCompare(b.e.m)||(a.e.d||0)-(b.e.d||0));
+  renderQuiz();
+}
+function renderQuiz(){
+  const Q=$("#qlist");Q.innerHTML="";
+  if(!quiz.length){Q.innerHTML=`<li class="empty">${data.length?"問題にできる出来事が見つかりませんでした。期間を広げるか絞り込みをゆるめてください。":"先に「出来事一覧」で期間を選んで読み込んでください。"}</li>`;$("#score").textContent="";return}
+  quiz.forEach((o,i)=>{
+    const li=document.createElement("li");li.className="q";
+    let h=`<div class="qt">${esc(o.q)}</div><div class="src">${label(o.e.m)}${o.e.d?o.e.d+"日":""}　空欄に入る語は？</div>`;
+    if(o.type==="four"){
+      h+=`<div class="choices">`+o.choices.map((c,j)=>{let cls="choice";if(o.picked!==null){if(c===o.k)cls+=" right";else if(j===o.picked)cls+=" wrong"}
+        return `<button class="${cls}" data-i="${i}" data-j="${j}" ${o.picked!==null?"disabled":""}>${"アイウエ"[j]}　${esc(c)}</button>`}).join("")+`</div>`;
+      if(o.picked!==null)h+=`<div class="ans">${o.choices[o.picked]===o.k?"正解":"不正解"}　答え：<span class="a">${esc(o.k)}</span></div>`;
+    }else h+=o.open?`<div class="ans">答え：<span class="a">${esc(o.k)}</span></div>`:`<button class="btn reveal" data-open="${i}">答えを見る</button>`;
+    li.innerHTML=h;Q.append(li);
+  });
+  const four=quiz.filter(o=>o.type==="four"),done=four.filter(o=>o.picked!==null);
+  $("#score").textContent=four.length?`4択の正解 ${done.filter(o=>o.choices[o.picked]===o.k).length} / ${four.length}（回答済み ${done.length}）`:"";
+}
+$("#qlist").addEventListener("click",e=>{
+  const c=e.target.closest(".choice");if(c){quiz[+c.dataset.i].picked=+c.dataset.j;renderQuiz();return}
+  const r=e.target.closest("[data-open]");if(r){quiz[+r.dataset.open].open=true;renderQuiz()}
+});
+$("#gen").onclick=genQuiz;
+$("#copy").onclick=()=>{
+  if(!quiz.length){$("#copyMsg").textContent="先に問題をつくってください。";return}
+  const qs=quiz.map((o,i)=>`問${i+1}　${o.q}`+(o.type==="four"?"\n　"+o.choices.map((c,j)=>"アイウエ"[j]+"　"+c).join("　"):"")).join("\n\n");
+  const as=quiz.map((o,i)=>`問${i+1}　${o.type==="four"?"アイウエ"[o.choices.indexOf(o.k)]+"（"+o.k+"）":o.k}`).join("\n");
+  const text=`社会科 時事問題（空欄に入る語を答えなさい）\n\n${qs}\n\n――― 解答 ―――\n${as}\n\n出典：Wikipedia日本語版「最近の出来事」（CC BY-SA 4.0）\n`;
+  navigator.clipboard.writeText(text).then(()=>$("#copyMsg").textContent="問題と解答をコピーしました。").catch(()=>{
+    const ta=document.createElement("textarea");ta.value=text;ta.style.cssText="width:100%;height:160px";$("#copyMsg").textContent="下の枠を全選択してコピーしてください。";$("#qlist").before(ta);ta.select();
+  });
+};
+
+// ---------- 操作 ----------
+function syncControls(){
+  $("#from").value=st.from;$("#to").value=st.to;$("#kw").value=st.kw;$("#jpOnly").checked=st.jp;
+  document.querySelectorAll("[data-qt]").forEach(b=>b.classList.toggle("on",b.dataset.qt===st.qt));
+  document.querySelectorAll("[data-qn]").forEach(b=>b.classList.toggle("on",+b.dataset.qn===st.qn));
+  $("#maskBtn").classList.toggle("on",st.mask);
+  for(const [id,t] of [["#tabList","list"],["#tabQuiz","quiz"]]){$(id).classList.toggle("on",st.tab===t);$(id).setAttribute("aria-selected",st.tab===t)}
+  $("#viewList").hidden=st.tab!=="list";$("#viewQuiz").hidden=st.tab!=="quiz";
+}
+$("#from").onchange=e=>{st.from=e.target.value;save()};
+$("#to").onchange=e=>{st.to=e.target.value;save()};
+$("#go").onclick=()=>{save();go()};
+$("#presets").onclick=e=>{const p=e.target.dataset.p;if(!p)return;st.to=THIS;st.from=addM(THIS,-(+p-1));save();syncControls();go()};
+let kwT;$("#kw").oninput=e=>{clearTimeout(kwT);kwT=setTimeout(()=>{st.kw=e.target.value;save();renderList();quiz=[];if(st.tab==="quiz")genQuiz()},200)};
+$("#jpOnly").onchange=e=>{st.jp=e.target.checked;save();renderList();quiz=[];if(st.tab==="quiz")genQuiz()};
+document.querySelectorAll("[data-qt]").forEach(b=>b.onclick=()=>{st.qt=b.dataset.qt;save();syncControls()});
+document.querySelectorAll("[data-qn]").forEach(b=>b.onclick=()=>{st.qn=+b.dataset.qn;save();syncControls()});
+$("#maskBtn").onclick=()=>{st.mask=!st.mask;save();syncControls();renderList()};
+$("#tabList").onclick=()=>{st.tab="list";save();syncControls()};
+$("#tabQuiz").onclick=()=>{st.tab="quiz";save();syncControls();if(!quiz.length)genQuiz();else renderQuiz()};
+
+syncControls();renderList();go();
+</script>
+</body>
+</html>
