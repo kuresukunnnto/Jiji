@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>鉄の大陸 1939</title>
+<meta name="claude:search" content="1939年のヨーロッパを陰影付きの写実的な地形図と当時の国境で再現したターン制の史実戦争戦略ゲーム。国家を選び、六角形マスの広い地図で歩兵・戦車・砲兵・航空隊・戦艦を生産し、上陸作戦や研究、将軍、宣戦布告を駆使して敵の首都を占領する。暗い軍用地図風の画面でスマホのタップ操作に対応。世界の覇者のようなヘックス戦略ゲーム。26か国の史実国旗、将軍スキル付き。">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23e0a83e%22/%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&family=Shippori+Mincho+B1:wght@800&display=swap" rel="stylesheet">
+</head><body>
+<div id="app">
+ <div id="top"><span class="who" id="who"></span><span id="gold"></span><span id="date"></span><button class="tb" id="bRes">研究</button><button class="tb" id="bMute" aria-label="音のオンオフ">🔊</button><button class="tb" id="bMenu" aria-label="メニュー">≡</button></div>
+ <div id="wrap"><canvas id="cv"></canvas>
+  <div id="side"><button id="zi" aria-label="拡大">＋</button><button id="zo" aria-label="縮小">－</button><button id="home" class="s" aria-label="首都へ">首都</button><button id="mmT" class="s" aria-label="全体地図の表示切替">全体</button></div>
+  <canvas id="mm" aria-label="全体地図"></canvas>
+  <div id="banner"><b id="bnA"></b><span id="bnB"></span></div>
+ </div>
+ <div id="panel"><div id="info"></div><div id="acts"></div>
+  <div id="bar"><div id="log"></div><button id="nx">次の部隊</button><button id="end">ターン終了</button></div></div>
+</div>
+
+<div id="title" class="ov"><div class="card">
+ <h1 class="logo">鉄の大陸<span>1939 — 1945</span></h1>
+ <p class="lead">1939年9月1日、ドイツ軍がポーランド国境を越えた。26か国から国家を選び、敵陣営の主要国の首都をすべて陥落させよ。</p>
+ <button class="btn p hide" id="cont" style="margin:0 0 10px">続きから</button>
+ <div class="nats" id="nats"></div>
+ <div class="rules"><b>操作</b>　部隊をタップ → 白いマスへ移動／赤枠の敵をタップして攻撃予測を確認 → もう一度タップで攻撃。自国の都市・首都が空いていれば部隊を生産。沿岸の陸軍は海へ出ると輸送船になり、海を渡って上陸できます。<br><b>地形</b>　森林 防御+20%・山岳 防御+40%・都市 +25%・首都 +50%。<br><b>将軍</b>　★の数だけ攻撃・防御が上がり、「電撃戦」「機甲指揮」「塹壕」などのスキルを持ちます。部隊が壊滅すると将軍は3ターン療養し、都市にいる部隊へ任命し直せます。<br><b>外交</b>　中立国の領土を選ぶと宣戦布告できます。中立国でプレイ中は、他国に宣戦するとその敵陣営に参戦します。</div>
+</div></div>
+<div id="research" class="ov hide"><div class="card"><h2>兵器研究</h2><p style="margin:0 0 8px;font-size:13px;opacity:.8">1段階ごとに攻撃力+12%・防御力+8%（最大3段階）</p><div id="resList"></div><button class="btn" id="resClose">閉じる</button></div></div>
+<div id="menu" class="ov hide"><div class="card"><h2>メニュー</h2><div id="stats" style="font-size:13px;line-height:1.7"></div><button class="btn" id="mGen">将軍一覧</button><button class="btn" id="mBack">ゲームに戻る</button><button class="btn" id="mTitle">タイトルへ（自動保存済み）</button></div></div>
+<div id="gens" class="ov hide"><div class="card"><h2 id="genT">将軍</h2><div id="genList"></div><button class="btn" id="genClose">閉じる</button></div></div>
+<div id="over" class="ov hide"><div class="card" style="text-align:center"><h2 id="ovt" style="font-size:40px"></h2><p id="ovp"></p><button class="btn p" id="again">タイトルへ</button></div></div>
+<script src="js/map.js"></script>
+<script src="js/flags.js"></script>
+<script src="js/game.js"></script>
+</body></html>
