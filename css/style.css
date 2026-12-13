@@ -91,3 +91,8 @@ button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 #date{font-size:14px}
 #gold small{font-size:11px}
 @media(max-width:420px){#who{font-size:14px}#gold{font-size:14px}#date{font-size:12.5px}}
+.pt{width:26px;height:32px;border-radius:3px;vertical-align:middle;margin-right:5px;object-fit:cover;box-shadow:0 1px 3px rgba(0,0,0,.6)}
+.ptl{float:left;width:54px;height:68px;border-radius:5px;margin:0 10px 4px 0;object-fit:cover;box-shadow:0 2px 6px rgba(0,0,0,.6)}
+.gcard::after{content:"";display:block;clear:both}
+#acts button.air{flex-basis:30%;background:#1f2d3c;border-color:#3f5f80;color:#d6e8ff}
+#acts button.air small{color:#9fd0ff}

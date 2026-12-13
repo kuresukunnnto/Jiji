@@ -37,11 +37,13 @@ const UT={
  inf:{n:'歩兵',cost:30,hp:100,atk:30,mv:2,rng:1,k:'land'},
  tank:{n:'戦車',cost:80,hp:140,atk:55,mv:3,rng:1,k:'land'},
  art:{n:'砲兵',cost:60,hp:90,atk:48,mv:2,rng:2,k:'land'},
- air:{n:'航空隊',cost:120,hp:90,atk:50,mv:6,rng:1,k:'air'},
+ ftr:{n:'戦闘機',cost:100,hp:80,atk:36,mv:0,rng:6,k:'air'},
+ bmb:{n:'爆撃機',cost:140,hp:100,atk:58,mv:0,rng:8,k:'air'},
  ship:{n:'戦艦',cost:140,hp:200,atk:60,mv:5,rng:2,k:'sea'}};
 const EMV=4;
 const TYPES=Object.keys(UT);
-const MU={'tank>inf':1.15,'inf>tank':.85,'air>tank':1.25,'air>ship':1.3,'inf>air':.5,'tank>air':.5,'art>air':.4,'ship>air':.7,'inf>ship':.6,'tank>ship':.6};
+const MU={'tank>inf':1.15,'inf>tank':.85,'bmb>tank':1.2,'bmb>ship':1.3,'ftr>bmb':1.6,'ftr>inf':.6,'ftr>tank':.45,'ftr>art':.6,'ftr>ship':.4,'bmb>ftr':.3,'inf>ship':.6,'tank>ship':.6};
+const GROUND=['inf','tank','art','ship'],AIRT=['ftr','bmb'];
 const TDEF={plain:1,forest:1.2,mtn:1.4,marsh:1.1};const TCOST={plain:1,forest:2,mtn:3,marsh:2};
 const TNAME={plain:'平地',forest:'森林',mtn:'山岳',marsh:'湿地',sea:'海'};
 const ARMY={G:{inf:28,tank:12,art:7,air:5,ship:3,g:300},I:{inf:22,tank:3,art:6,air:4,ship:5,g:220},U:{inf:18,tank:3,art:4,air:5,ship:9,g:320},F:{inf:32,tank:7,art:9,air:4,ship:4,g:260},P:{inf:18,tank:2,art:4,air:1,g:80},S:{inf:40,tank:10,art:8,air:5,ship:2,g:240},H:{inf:6,art:2,g:60},R:{inf:8,art:1,g:60},Z:{inf:5,g:40},s:{inf:4,g:30}};
@@ -69,7 +71,7 @@ const GENS={
  D:[['プライアー',1,'inf',{entr:1}]],L:[['ヴィンケルマン',2,'inf',{entr:2,street:2}]],J:[['ヴァン・オーフェルストラーテン',2,'inf',{entr:2,cover:2}]],C:[['ギザン',3,'inf',{mtn:4,entr:3}]],
  Y:[['シモヴィッチ',2,'air',{lair:2,camo:2}]],K:[['パパゴス',4,'inf',{mtn:4,cover:3,guer:2}]],T:[['チャクマク',3,'inf',{mtn:3,linf:2}]]};
 const lv=(u,k)=>u&&u.g&&u.g.sk[k]||0;
-const RESC={inf:80,tank:120,art:110,air:140,ship:140};
+const RESC={inf:80,tank:120,art:110,ship:140,ftr:130,bmb:150};
 
 /* ================= STATE ================= */
 const K=(c,r)=>c+','+r;
@@ -79,7 +81,7 @@ const DIRS=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
 const S=22,SQ=Math.sqrt(3),MG=S;
 const px=c=>[MG+S*SQ*(c.c+.5*(c.r&1)+.5),MG+S+S*1.5*c.r];
 const WW=MG*2+S*SQ*(COLS+.5),WH=MG*2+S*2+S*1.5*(NR-1);
-let POOL={},C={},CL=[],LAND=[],gold={},dead={},fac={},tech={},player='G',turn=0,over=false,logs=[],fx=[],baseDirty=true;
+let POOL={},AIR=[],aid=0,FXD=0,C={},CL=[],LAND=[],gold={},dead={},fac={},tech={},player='G',turn=0,over=false,logs=[],fx=[],baseDirty=true;
 let onLog=null,end=()=>{};
 const hash=(c,r)=>(((c*73856093)^(r*19349663))>>>0)%100;
 const hostile=(a,b)=>!!a&&!!b&&a!==b&&fac[a]!=='X'&&fac[b]!=='X'&&fac[a]!==fac[b];
@@ -103,7 +105,7 @@ function field(src,mode){const d={},q=[];for(const x of CL){if(src(x)){d[x.k]=0;
 function spawn(x,t,o,fresh){x.u={t,o,hp:UT[t].hp,mv:!!fresh,ac:!!fresh,g:null}}
 function seaSpot(x){return x.adj.find(n=>n.sea&&!n.lake&&!n.u)}
 function place(){
- for(const n of ORDER){const A=ARMY[n];gold[n]=A?A.g:(n===player?150:30);tech[n]={inf:0,tank:0,art:0,air:0,ship:0};
+ for(const n of ORDER){const A=ARMY[n];gold[n]=A?A.g:(n===player?150:30);tech[n]={inf:0,tank:0,art:0,ship:0,ftr:0,bmb:0};
   const own=LAND.filter(x=>x.o===n);if(!own.length)continue;
   const df=field(x=>x.land&&x.o!==n&&fac[x.o]!=='X'&&fac[x.o]!==fac[n],'land');
   const cap=C[CAP[n]];
@@ -112,11 +114,12 @@ function place(){
   const slots=[cap,...cities,...rest].filter(Boolean);
   let list=[];
   if(A){const cnt={...A};const ncity=Math.min(cnt.inf,1+cities.length);for(let i=0;i<ncity;i++)list.push('inf');cnt.inf-=ncity;
-   const pat=['tank','inf','art','inf','air'];let any=true;while(any){any=false;for(const t of pat)if(cnt[t]>0){cnt[t]--;list.push(t);any=true}}
+   const pat=['tank','inf','art','inf'];let any=true;while(any){any=false;for(const t of pat)if(cnt[t]>0){cnt[t]--;list.push(t);any=true}}
    let sh=A.ship||0;for(const x of[cap,...cities])if(sh>0&&x.coast){const s=seaSpot(x);if(s){spawn(s,'ship',n);sh--}}}
   else{const k=Math.max(1,Math.round(own.length/7));for(let i=0;i<k;i++)list.push('inf')}
   list.forEach((t,i)=>{const x=slots[i];if(x)spawn(x,t,n)});
-  POOL[n]=[];const gl=GENS[n]||[];for(const[nm,s,pt,sk]of gl){const g={n:nm,s,sk,pt,cd:0};const cand=pt==='ship'?CL.find(x=>x.u&&x.u.o===n&&x.u.t==='ship'&&!x.u.g):slots.find(x=>x.u&&x.u.t===pt&&!x.u.g);const x=cand||slots.find(x=>x.u&&!x.u.g);if(x)x.u.g=g;else POOL[n].push(g)}}}
+  if(A&&A.air){const fields=[cap,...cities].filter(Boolean);let k=0;for(let i=0;i<A.air;i++){const t=i%2?'bmb':'ftr';let f=null;for(let j=0;j<fields.length;j++){const c=fields[(k+j)%fields.length];if(planesAt(c.k).length<acap(c)){f=c;k=(k+j+1)%fields.length;break}}if(f)AIR.push({id:++aid,t,o:n,hp:UT[t].hp,b:f.k,used:false,ic:false,g:null})}}
+  POOL[n]=[];const gl=GENS[n]||[];for(const[nm,s,pt,sk]of gl){const g={n:nm,s,sk,pt,cd:0,o:n};const pl=pt==='air'?AIR.find(p=>p.o===n&&!p.g&&p.t==='bmb')||AIR.find(p=>p.o===n&&!p.g):null;if(pl){pl.g=g;continue}const cand=pt==='ship'?CL.find(x=>x.u&&x.u.o===n&&x.u.t==='ship'&&!x.u.g):slots.find(x=>x.u&&x.u.t===pt&&!x.u.g);const x=cand||slots.find(x=>x.u&&!x.u.g);if(x)x.u.g=g;else POOL[n].push(g)}}}
 function log(m){logs.unshift(m);logs=logs.slice(0,3);if(onLog)onLog()}
 function reach(h){const u=h.u,res=new Map();if(!u||u.mv)return res;const T0=UT[u.t],T=lv(u,'mob')?{...T0,mv:T0.mv+1}:T0;
  if(T.k==='air'){const seen={[h.k]:1},q=[[h,0]];for(let i=0;i<q.length;i++){const[x,d]=q[i];if(d>=T.mv)continue;
@@ -151,30 +154,31 @@ function est(a,ap,d,dp,counter){const Ta=UT[a.t],Td=UT[d.t];
  if(bt)b+=5*lv(a,bt);
  const half=a.hp<Ta.hp/2;if(half)b+=5*lv(a,a.t==='art'?'barr':a.t==='tank'?'tide':a.t==='inf'?'bayo':'');
  b+=6*lv(a,a.t==='inf'?'raid':a.t==='tank'?'armor':a.t==='art'?'acc':'');
- if(dp.city){b+=8*lv(a,'expl');if(a.t==='air')b+=8*lv(a,'carpet')}
+ if(dp.city){b+=8*lv(a,'expl');if(Ta.k==='air')b+=8*lv(a,'carpet')}
  if(counter)b+=6*lv(a,Ta.k==='sea'?'sailor':'cross');
  const aura=Ta.k==='sea'?'wolf':Ta.k==='land'?'crowd':'';if(aura&&ap.adj)for(const n of ap.adj)if(n.u&&n.u!==a&&n.u.o===a.o)b+=4*lv(n.u,aura);
  atk*=1+b/100;
  let def=(1+.08*(tech[d.o]?tech[d.o][d.t]:0))*gD(d);
- if(a.t==='art')def*=1/(1-.06*lv(d,'entr'));if(a.t==='air')def*=1/(1-.06*lv(d,'camo'));
+ if(a.t==='art')def*=1/(1-.06*lv(d,'entr'));if(Ta.k==='air')def*=1/(1-.06*lv(d,'camo'));
  if(Td.k==='land'){if(dp.land){def*=TDEF[dp.ter]+(dp.cap?.5:dp.city?.25:0);if(a.t==='tank'&&(dp.ter==='mtn'||dp.ter==='forest'))atk*=.85}
-  else def*=(a.t==='ship'||a.t==='air')?.45:.6}
+  else def*=(a.t==='ship'||Ta.k==='air')?.45:.6}
  return atk/def}
-const LEAD={inf:'linf',tank:'ltank',art:'lart',ship:'lsea',air:'lair'};
+const LEAD={inf:'linf',tank:'ltank',art:'lart',ship:'lsea',ftr:'lair',bmb:'lair'};
 function doMove(a,b){const u=a.u;b.u=u;a.u=null;u.mv=true;
  const[x1,y1]=px(a),[x2,y2]=px(b);u.ax=x1-x2;u.ay=y1-y2;u.at=now();
  if(UT[u.t].k==='land'&&b.sea)u.ac=true;
  if(UT[u.t].k==='land'&&b.land&&hostile(u.o,b.o))capture(b,u.o)}
 const now=()=>typeof performance!=='undefined'?performance.now():Date.now();
 function capture(x,n){const old=x.o;x.o=n;baseDirty=true;
+ for(const p of planesAt(x.k).slice())if(!friendly(p.o,n))killPlane(p,`${x.name}の飛行場が占領され、${NA[p.o].n}の${UT[p.t].n}が失われた`);
  if(x.cap&&CAP[old]===x.k&&!dead[old])annex(old,n)}
-function annex(old,n){dead[old]=true;gold[n]+=gold[old]||0;gold[old]=0;
+function annex(old,n){dead[old]=true;for(const p of AIR.filter(p=>p.o===old))killPlane(p);gold[n]+=gold[old]||0;gold[old]=0;
  for(const x of CL){if(x.land&&x.o===old)x.o=n;if(x.u&&x.u.o===old){fxBoom(x);x.u=null}}
  baseDirty=true;log(`★ ${NA[n].n}が${NA[old].n}を併合！`);
  if(old===player)return end(false);
  if(fac[player]!=='X'&&MAJ.filter(m=>fac[m]!=='X'&&fac[m]!==fac[player]).every(m=>dead[m]))end(true)}
-function fxBoom(x){const[a,b]=px(x);fx.push({t:'boom',x:a,y:b,t0:now()})}
-function fxNum(x,v,col){const[a,b]=px(x);fx.push({t:'num',x:a,y:b-8,v,col,t0:now()})}
+function fxBoom(x){const[a,b]=px(x);fx.push({t:'boom',x:a,y:b,t0:now()+FXD})}
+function fxNum(x,v,col){const[a,b]=px(x);fx.push({t:'num',x:a,y:b-8,v,col,t0:now()+FXD})}
 function attack(a,d){const A=a.u,D=d.u,Ta=UT[A.t],Td=UT[D.t];
  let dmg=est(A,a,D,d)*(.85+Math.random()*.3),tag='';
  if(Math.random()*100<8*lv(A,LEAD[A.t])){dmg*=1.5;tag='致命の一撃！ '}
@@ -193,31 +197,65 @@ function attack(a,d){const A=a.u,D=d.u,Ta=UT[A.t],Td=UT[D.t];
 function retire(u){const g=u.g;u.g=null;g.cd=3;(POOL[u.o]=POOL[u.o]||[]).push(g)}
 function appoint(x,g){const p=POOL[x.u.o];const i=p.indexOf(g);if(i<0||g.cd>0||x.u.g)return false;p.splice(i,1);x.u.g=g;return true}
 let sfx=()=>{};
-function income(n){let g=0,h=0;for(const x of LAND)if(x.o===n){h++;g+=x.cap?30:x.city?10:0}for(const x of CL)if(x.u&&x.u.o===n)g+=5*lv(x.u,'eco');return g+Math.floor(h/12)}
+function hexDist(a,b){const[q1,r1]=ax(a.c,a.r),[q2,r2]=ax(b.c,b.r);const dq=q1-q2,dr=r1-r2;return(Math.abs(dq)+Math.abs(dr)+Math.abs(dq+dr))/2}
+const acap=x=>x&&x.land&&x.city?(x.cap?4:2):0;
+const planesAt=k=>AIR.filter(p=>p.b===k);
+function strikeTargets(p){const b=C[p.b],r=UT[p.t].rng;return CL.filter(x=>x.u&&hostile(p.o,x.u.o)&&hexDist(b,x)<=r)}
+function rebaseTargets(p){const b=C[p.b];return LAND.filter(x=>x.city&&x.k!==p.b&&friendly(p.o,x.o)&&planesAt(x.k).length<acap(x)&&hexDist(b,x)<=10)}
+function killPlane(p,why){const i=AIR.indexOf(p);if(i>=0)AIR.splice(i,1);if(p.g)retire(p);if(why)log(why)}
+function buyPlane(x,t,o){gold[o]-=UT[t].cost;AIR.push({id:++aid,t,o,hp:UT[t].hp,b:x.k,used:true,ic:false,g:null})}
+function rebase(p,x){const[a1,b1]=px(C[p.b]),[a2,b2]=px(x);fx.push({t:'fly',x:a1,y:b1,x2:a2,y2:b2,o:p.o,tp:p.t,t0:now(),one:1});p.b=x.k;p.used=true}
+function airStrike(p,T){const base=C[p.b],P=UT[p.t];p.used=true;const[a1,b1]=px(base),[a2,b2]=px(T);
+ fx.push({t:'fly',x:a1,y:b1,x2:a2,y2:b2,o:p.o,tp:p.t,t0:now()});sfx('air');FXD=520;
+ try{
+ const ic=AIR.find(f=>f.t==='ftr'&&hostile(f.o,p.o)&&!f.ic&&hexDist(C[f.b],T)<=UT.ftr.rng);
+ if(ic){ic.ic=true;const[a3,b3]=px(C[ic.b]);fx.push({t:'fly',x:a3,y:b3,x2:a2,y2:b2,o:ic.o,tp:'ftr',t0:now()});
+  const d1=Math.max(3,Math.round(est(ic,C[ic.b],p,T)*(.85+Math.random()*.3)));p.hp-=d1;fxNum(T,'迎撃 -'+d1,'#9fd7ff');
+  if(p.t==='ftr'&&p.hp>0){const d2=Math.max(2,Math.round(est(p,base,ic,T)*.6*(.85+Math.random()*.3)));ic.hp-=d2;if(ic.hp<=0)killPlane(ic,`${NA[ic.o].n}の迎撃機が撃墜された`)}
+  if(p.hp<=0){killPlane(p,`${NA[p.o].n}の${P.n}は${NA[ic.o].n}の戦闘機に迎撃され撃墜された`);return false}}
+ const D=T.u;if(!D)return true;let dmg=est(p,base,D,T)*(.85+Math.random()*.3),tag='';
+ if(Math.random()*100<8*lv(p,'lair')){dmg*=1.5;tag='致命の一撃！ '}if(Math.random()*100<12*lv(D,'cover'))dmg*=.82;
+ dmg=Math.max(4,Math.round(dmg));D.hp-=dmg;fxNum(T,(tag?'!':'')+'-'+dmg,tag?'#ffe14a':'#ffd7c9');fx.push({t:'boom',x:a2,y:b2,t0:now()+FXD});
+ if(D.hp<=0){T.u=null;if(D.g)retire(D);log(`${tag}${NA[p.o].n}の${P.n}が${NA[D.o].n}の${UT[D.t].n}を撃破`);sfx('kill');return true}
+ if(Math.random()*100<15*lv(p,'rumor'))D.st=1;
+ const aa=Math.max(1,Math.round(est(D,T,p,base)*(UT[D.t].k==='sea'?.4:.22)*(.85+Math.random()*.3)));p.hp-=aa;
+ log(`${tag}${NA[p.o].n}の${P.n}が${NA[D.o].n}の${UT[D.t].n}を爆撃：${dmg}ダメージ（対空砲火 ${aa}）`);
+ if(p.hp<=0)killPlane(p,`${NA[p.o].n}の${P.n}は対空砲火で撃墜された`);return true}finally{FXD=0}}
+function aiAir(n){const ef=fac[n]==='A'?'L':'A';
+ for(const p of AIR.filter(p=>p.o===n&&!p.used)){if(over)return;const tg=strikeTargets(p);let best=null,bs=p.t==='ftr'?22:6;
+  for(const t of tg){const e=est(p,C[p.b],t.u,t);const s=(e>=t.u.hp?70:e/UT[t.u.t].hp*60)+(t.cap?10:t.city?4:0);if(s>bs){bs=s;best=t}}
+  if(best){airStrike(p,best);continue}
+  if(!tg.length&&Math.random()<.5){const lf=field(x=>x.land&&hostile(n,x.o),'land');const rb=rebaseTargets(p).sort((a,b)=>lf[a.k]-lf[b.k])[0];if(rb&&lf[rb.k]<lf[p.b])rebase(p,rb)}}}
+function income(n){let g=0,h=0;for(const x of LAND)if(x.o===n){h++;g+=x.cap?30:x.city?10:0}for(const x of CL)if(x.u&&x.u.o===n)g+=5*lv(x.u,'eco');for(const p of AIR)if(p.o===n)g+=5*lv(p,'eco');return g+Math.floor(h/12)}
 function declare(by,t){if(fac[by]==='X'){fac[by]=fac[t]==='A'?'L':'A';if(fac[t]==='X')fac[t]=fac[by]==='A'?'L':'A';gold[by]+=50;baseDirty=true;log(`⚔ ${NA[by].n}が${NA[t].n}に宣戦布告し、${fac[by]==='A'?'枢軸':'連合'}側で参戦！`);return}
  if(fac[t]!=='X')return;fac[t]=fac[by]==='A'?'L':'A';gold[t]+=50;baseDirty=true;
  log(`⚔ ${NA[by].n}が${NA[t].n}に宣戦布告！ ${NA[t].n}は${fac[t]==='A'?'枢軸':'連合'}側で参戦`)}
 function newTurn(){turn++;
- if(turn>=21&&fac.S==='X'&&!dead.G){log('⚔ バルバロッサ作戦発動！');declare('G','S')}
- for(const n of ORDER)if(!dead[n])gold[n]+=Math.floor(income(n)*(fac[n]==='X'?.5:NA[n].m?1:.6));
+ const EV=[[7,'G','D','ヴェーザー演習作戦'],[7,'G','N','ヴェーザー演習作戦'],[8,'G','L','黄色作戦'],[8,'G','J','黄色作戦'],[13,'I','K','ギリシャ侵攻'],[19,'G','Y','ユーゴスラビア侵攻'],[21,'G','S','バルバロッサ作戦']];
+ for(const[t,a,b,nm]of EV)if(turn>=t&&a!==player&&!dead[a]&&!dead[b]&&fac[b]==='X'&&fac[a]!=='X'){log(`⚔ ${nm}発動！`);declare(a,b)}
+ for(const n of ORDER)if(!dead[n])gold[n]+=Math.floor(income(n)*(fac[n]==='X'?.35:NA[n].m?(n!==player&&fac[n]==='A'?1.3:1):.6));
  for(const x of CL)if(x.u){const u=x.u,mx=UT[u.t].hp;
   if(x.land&&x.city&&friendly(u.o,x.o))u.hp=Math.min(mx,u.hp+25);else if(x.land&&!u.ac&&!u.mv)u.hp=Math.min(mx,u.hp+8);
   const rg={inf:'repl',tank:'mach',art:'mach',ship:'depot'}[u.t];if(rg)u.hp=Math.min(mx,u.hp+3*lv(u,rg));
   u.mv=false;u.ac=false;if(u.st){u.mv=u.ac=true;u.st=0}}
- for(const n in POOL)for(const g of POOL[n])if(g.cd>0)g.cd--}
+ for(const n in POOL)for(const g of POOL[n])if(g.cd>0)g.cd--;
+ for(const p of AIR){p.used=false;p.ic=false;const b=C[p.b];p.hp=Math.min(UT[p.t].hp,p.hp+(b&&b.cap?25:15))}}
 function research(n,t){const L=tech[n][t];if(L>=3)return false;const c=RESC[t]*(L+1);if(gold[n]<c)return false;gold[n]-=c;tech[n][t]++;return true}
 
 /* ================= AI ================= */
 function aiTurn(n){if(dead[n])return;if(fac[n]==='X')return aiRecruit(n,null);const ef=fac[n]==='A'?'L':'A';
- if(NA[n].m&&turn>=2){const ch={G:.2,I:.08,S:.06,U:.02,F:.02}[n]||0;
+ aiAir(n);if(over)return;
+ if(NA[n].m&&turn>=24){const ch={G:.03,I:.03,S:.02}[n]||0;
   if(Math.random()<ch){const nb=new Set();for(const x of LAND)if(x.o===n)for(const y of x.adj)if(y.land&&fac[y.o]==='X'&&y.o!=='S')nb.add(y.o);
    const a=[...nb];if(a.length)declare(n,a[Math.floor(Math.random()*a.length)])}}
  const en=x=>x.land&&hostile(n,x.o);
  const lf=field(en,'land'),af=field(en,'all');
  const sf=field(x=>x.u&&hostile(n,x.u.o)&&(x.sea||x.coast),'sea');
  const hf=field(x=>x.land&&x.city&&friendly(n,x.o),'land');
- const rk={art:0,air:1,ship:2,tank:3,inf:4};
+ const rk={art:0,ship:2,tank:3,inf:4};
  const capC=C[CAP[n]];const cf=capC?field(x=>x===capC,'land'):null;
+ let obj=null,od=1e9;if(cf)for(const m of ORDER){if(dead[m]||!hostile(n,m))continue;const c=C[CAP[m]];if(!c||c.o!==m)continue;const d=cf[c.k]-(NA[m].m?6:0);if(d<od){od=d;obj=c}}
+ const of=obj?field(x=>x===obj,'land'):null;
  const threat=cf&&CL.some(x=>x.u&&hostile(n,x.u.o)&&cf[x.k]<=4);
  const mine=CL.filter(x=>x.u&&x.u.o===n).sort((a,b)=>rk[a.u.t]-rk[b.u.t]||Math.random()-.5);
  for(let h of mine){if(over)return;if(!h.u||h.u.o!==n)continue;const u=h.u,T=UT[u.t];
@@ -237,36 +275,38 @@ function aiTurn(n){if(dead[n])return;if(fac[n]==='X')return aiRecruit(n,null);co
   else if(T.k==='land'){
    if(weak&&!(h.city&&friendly(n,h.o)))dest=pick(Rv.filter(x=>x.land&&friendly(n,x.o)),hf);
    if(!dest&&h.land){const cap=Rv.filter(x=>x.land&&hostile(n,x.o)).sort((a,b)=>(b.cap*3+b.city)-(a.cap*3+a.city));
-    dest=cap[0]||(lf[h.k]<Infinity?pick(Rv.filter(x=>x.land&&friendly(n,x.o)),lf):(Math.random()<.3?pick(Rv,af):null))}
+    const useO=of&&of[h.k]<Infinity&&(u.t==='tank'||Math.random()<.7);dest=cap[0]||(lf[h.k]<Infinity?pick(Rv.filter(x=>x.land&&friendly(n,x.o)),useO?of:lf):(Math.random()<.3?pick(Rv,af):null))}
    if(!dest&&h.sea){const land=Rv.filter(x=>x.land&&hostile(n,x.o));dest=land[0]||pick(Rv,af)}}
   else if(T.k==='sea')dest=pick(Rv,sf)||(Rv.length&&sf[h.k]===Infinity?Rv[Math.floor(Math.random()*Rv.length)]:null);
   else dest=pick(Rv,af);
   if(dest){doMove(h,dest);h=dest;if(!h.u||over)continue;
    const tg=targetsFrom(h,h.u).sort((a,b)=>a.u.hp-b.u.hp);if(tg.length)attack(h,tg[0])}}
- for(const g of (POOL[n]||[]).slice())if(!g.cd){const x=CL.find(x=>x.u&&x.u.o===n&&!x.u.g&&x.land&&x.city&&(x.u.t===g.pt||g.pt==='inf'))||CL.find(x=>x.u&&x.u.o===n&&!x.u.g&&x.land&&x.city);if(x)appoint(x,g)}
- if(gold[n]>350&&Math.random()<.35){const t=TYPES.filter(t=>t!=='ship'||n==='U'||n==='I').sort((a,b)=>tech[n][a]-tech[n][b])[0];research(n,t)}
+ for(const g of (POOL[n]||[]).slice())if(!g.cd&&g.pt==='air'){const p=AIR.find(p=>p.o===n&&!p.g);if(p){POOL[n].splice(POOL[n].indexOf(g),1);p.g=g}}
+ for(const g of (POOL[n]||[]).slice())if(!g.cd&&g.pt!=='air'){const x=CL.find(x=>x.u&&x.u.o===n&&!x.u.g&&x.land&&x.city&&(x.u.t===g.pt||g.pt==='inf'))||CL.find(x=>x.u&&x.u.o===n&&!x.u.g&&x.land&&x.city);if(x)appoint(x,g)}
+ if(gold[n]>350&&Math.random()<.35){const t=Object.keys(RESC).filter(t=>t!=='ship'||n==='U'||n==='I').sort((a,b)=>tech[n][a]-tech[n][b])[0];research(n,t)}
 aiRecruit(n,en)}
 function aiRecruit(n,en){
  const df=en?field(en,'land'):field(x=>x.land&&x.o!==n,'land');
+ if(en&&gold[n]>230&&Math.random()<.3){const af=LAND.filter(x=>x.o===n&&x.city&&planesAt(x.k).length<acap(x)).sort((a,b)=>df[a.k]-df[b.k])[0];if(af)buyPlane(af,Math.random()<.55?'bmb':'ftr',n)}
  const spots=LAND.filter(x=>x.o===n&&x.city&&!x.u).sort((a,b)=>df[a.k]-df[b.k]);
  for(const s of spots){if(gold[n]<30)break;
   if(!en&&n!=='S'&&CL.filter(x=>x.u&&x.u.o===n).length>LAND.filter(x=>x.o===n).length/4)break;
   if(en&&s.coast&&(n==='U'||n==='I'||n==='G')&&gold[n]>=140&&Math.random()<.12){const sp=seaSpot(s);if(sp){gold[n]-=140;spawn(sp,'ship',n,true);continue}}
-  const w=[['inf',4],['tank',gold[n]>=80?3:0],['art',gold[n]>=60?2:0],['air',gold[n]>=120?1:0]].filter(a=>a[1]);
+  const w=[['inf',n==='G'?3:4],['tank',gold[n]>=80?(n==='G'||n==='S'?5:3):0],['art',gold[n]>=60?2:0]].filter(a=>a[1]);
   let r=Math.random()*w.reduce((s,a)=>s+a[1],0),t='inf';for(const[a,b]of w){if((r-=b)<0){t=a;break}}
   gold[n]-=UT[t].cost;spawn(s,t,n,true)}}
-function init(p){player=p;turn=0;over=false;dead={};logs=[];fx=[];gold={};tech={};fac={};POOL={};for(const n in NA)fac[n]=NA[n].f;if(p!=='S')fac.S='X';build();place()}
-const KEY='ironcont1939v4';
-function save(){try{localStorage.setItem(KEY,JSON.stringify({p:player,t:turn,g:gold,d:dead,te:tech,f:fac,po:POOL,c:CL.filter(x=>x.land||x.u).map(x=>[x.k,x.o,x.u&&{t:x.u.t,o:x.u.o,hp:x.u.hp,mv:x.u.mv,ac:x.u.ac,g:x.u.g,st:x.u.st}])}))}catch(e){}}
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(!s)return false;init(s.p);turn=s.t;gold=s.g;dead=s.d;tech=s.te;fac=s.f;POOL=s.po||{};
+function init(p){player=p;turn=0;over=false;dead={};logs=[];fx=[];gold={};tech={};fac={};POOL={};AIR=[];aid=0;for(const n in NA)fac[n]=NA[n].f;if(p!=='S')fac.S='X';build();place()}
+const KEY='ironcont1939v5';
+function save(){try{localStorage.setItem(KEY,JSON.stringify({p:player,t:turn,g:gold,d:dead,te:tech,f:fac,po:POOL,air:AIR,aid,c:CL.filter(x=>x.land||x.u).map(x=>[x.k,x.o,x.u&&{t:x.u.t,o:x.u.o,hp:x.u.hp,mv:x.u.mv,ac:x.u.ac,g:x.u.g,st:x.u.st}])}))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(!s)return false;init(s.p);turn=s.t;gold=s.g;dead=s.d;tech=s.te;fac=s.f;POOL=s.po||{};AIR=s.air||[];aid=s.aid||0;for(const n in tech){tech[n].ftr=tech[n].ftr||0;tech[n].bmb=tech[n].bmb||0}
  for(const x of CL)x.u=null;for(const[k,o,u]of s.c){C[k].o=o;C[k].u=u}baseDirty=true;return true}catch(e){return false}}
-if(typeof module!=='undefined')module.exports={get POOL(){return POOL},init,aiTurn,newTurn,ORDER,MAJ,get CL(){return CL},get dead(){return dead},get over(){return over},setOver:v=>over=v,setEnd:f=>end=f,get gold(){return gold},get fac(){return fac},get turn(){return turn}};
+if(typeof module!=='undefined')module.exports={get AIR(){return AIR},get POOL(){return POOL},init,aiTurn,newTurn,ORDER,MAJ,get CL(){return CL},get dead(){return dead},get over(){return over},setOver:v=>over=v,setEnd:f=>end=f,get gold(){return gold},get fac(){return fac},get turn(){return turn}};
 
 /* ================= UI ================= */
 if(typeof document!=='undefined'){
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d');
-let cam={x:0,y:0,z:1},sel=null,R=null,Tg=[],pend=null,dpr=1,busy=false,running=false;
+let sortie=null,RB=[],cam={x:0,y:0,z:1},sel=null,R=null,Tg=[],pend=null,dpr=1,busy=false,running=false;
 const base=document.createElement('canvas'),BS=1;base.width=Math.ceil(WW*BS);base.height=Math.ceil(WH*BS);const bx=base.getContext('2d');
 const TER=new Image(),MASK=new Image();let imgN=0;const onImg=()=>{imgN++;baseDirty=true;draw()};TER.onload=onImg;MASK.onload=onImg;TER.src='terrain.jpg';MASK.src='mask.png';
 function hexP(g,x,y,s){g.beginPath();for(let i=0;i<6;i++){const a=Math.PI/180*(60*i-30);g.lineTo(x+s*Math.cos(a),y+s*Math.sin(a))}g.closePath()}
@@ -376,8 +416,34 @@ function sprite(t,o,emb){const key=t+o+(emb?'e':'');if(SP[key])return SP[key];co
  const c=UNI[o]||'#6a6e52';g.lineJoin='round';
  if(emb){trS(g);g.save();g.translate(14,6);g.scale(.42,.42);if(t==='inf'){soldier(g,24,34,c,o);soldier(g,38,34,c,o)}else if(t==='tank')tankS(g,c);else artS(g,c);g.restore()}
  else if(t==='inf'){soldier(g,22,30,c,o);soldier(g,42,30,c,o);soldier(g,32,37,c,o)}
- else if(t==='tank')tankS(g,c);else if(t==='art')artS(g,c);else if(t==='air')airS(g,c,o);else shipS(g,c);
+ else if(t==='tank')tankS(g,c);else if(t==='art')artS(g,c);else if(t==='air'||t==='ftr'||t==='bmb')airS(g,c,o);else shipS(g,c);
  flagOn(g,o,3,2);SP[key]=cv2;return cv2}
+const PT={};
+function planeTop(t,o){const key=t+o;if(PT[key])return PT[key];const c=document.createElement('canvas');c.width=c.height=64*SPS;const g=c.getContext('2d');g.scale(SPS,SPS);g.translate(32,32);
+ const body=mix(UNI[o]||'#6a6e52','#8a9096',.35),dk=mix(body,'#000',.5),big=t==='bmb';const span=big?30:24,len=big?24:19;
+ g.fillStyle=lg(g,-6,6,body);g.strokeStyle=dk;g.lineWidth=.7;
+ g.beginPath();g.moveTo(-3,-4);g.lineTo(-span,-1);g.lineTo(-span,3.5);g.lineTo(-3,4.5);g.lineTo(3,4.5);g.lineTo(span,3.5);g.lineTo(span,-1);g.lineTo(3,-4);g.closePath();g.fill();g.stroke();
+ g.beginPath();g.moveTo(-9,len-3);g.lineTo(9,len-3);g.lineTo(8,len);g.lineTo(-8,len);g.closePath();g.fill();g.stroke();
+ g.beginPath();g.ellipse(0,2,big?4:3.2,len,0,0,7);g.fill();g.stroke();
+ if(big)for(const ex of[-11,11]){g.fillStyle=lg(g,-8,4,mix(body,'#000',.15));g.beginPath();g.ellipse(ex,-2,2.4,7,0,0,7);g.fill();g.stroke();g.fillStyle='rgba(40,40,40,.4)';g.beginPath();g.ellipse(ex,-9.5,5.5,1.2,0,0,7);g.fill()}
+ else{g.fillStyle='rgba(40,40,40,.4)';g.beginPath();g.ellipse(0,-len+1,6.5,1.4,0,0,7);g.fill()}
+ g.fillStyle='rgba(150,200,230,.9)';g.beginPath();g.ellipse(0,big?-8:-4,1.8,3.2,0,0,7);g.fill();
+ mark(g,o,-span*.62,1.2,2.8);mark(g,o,span*.62,1.2,2.8);PT[key]=c;return c}
+const POR={},PHOTO={};
+function emblem(g0){const k=g0.n;if(POR[k])return POR[k];const W=96,H=120,c=document.createElement('canvas');c.width=W*2;c.height=H*2;const g=c.getContext('2d');g.scale(2,2);
+ const o=g0.o||'G',nc=NA[o]?NA[o].c:'#777';const bg=g.createRadialGradient(W/2,H*.38,8,W/2,H*.5,80);bg.addColorStop(0,mix(nc,'#ffffff',.15));bg.addColorStop(1,mix(nc,'#000000',.7));g.fillStyle=bg;g.fillRect(0,0,W,H);
+ const uc=g0.pt==='ship'?'#1f2a3a':g0.pt==='air'?'#4c5a6c':(UNI[o]||'#5d635d');
+ g.beginPath();g.moveTo(6,H);g.quadraticCurveTo(10,H*.66,W/2,H*.62);g.quadraticCurveTo(W-10,H*.66,W-6,H);g.closePath();g.fillStyle=lg(g,H*.6,H,uc);g.fill();
+ g.fillStyle=mix(uc,'#000',.35);g.beginPath();g.moveTo(W/2-12,H*.63);g.lineTo(W/2,H*.8);g.lineTo(W/2+12,H*.63);g.closePath();g.fill();
+ g.fillStyle=g0.pt==='ship'?'#c9b36a':'#b83a2e';g.fillRect(W/2-20,H*.66,8,4);g.fillRect(W/2+12,H*.66,8,4);
+ g.fillStyle='rgba(18,14,10,.92)';g.beginPath();g.ellipse(W/2,H*.43,15,19,0,0,7);g.fill();g.fillRect(W/2-6,H*.5,12,12);
+ g.fillStyle=mix(uc,'#000',.2);g.beginPath();g.ellipse(W/2,H*.28,22,8,0,Math.PI,0);g.lineTo(W/2+20,H*.31);g.lineTo(W/2-20,H*.31);g.closePath();g.fill();
+ g.fillStyle='#14110c';g.beginPath();g.ellipse(W/2,H*.315,17,4,0,0,Math.PI);g.fill();g.fillStyle='#d9b04a';g.fillRect(W/2-14,H*.29,28,2);
+ g.fillStyle='#ffd65a';g.font='900 13px sans-serif';g.textAlign='center';g.fillText('★'.repeat(g0.s),W/2,H-8);
+ FLAGS.draw(g,o,5,5,21,14);g.strokeStyle='#c9a24a';g.lineWidth=3;g.strokeRect(1.5,1.5,W-3,H-3);g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=1;g.strokeRect(4,4,W-8,H-8);
+ POR[k]=c.toDataURL('image/png');return POR[k]}
+const por=g=>PHOTO[g.n]||emblem(g);
+for(const n in GENS)for(const[nm,s,pt]of GENS[n]){const f=(window.PORTRAITS||{})[nm];if(f){const im=new Image();im.onload=()=>{PHOTO[nm]=im.src;try{ui()}catch(e){}};im.src='img/generals/'+f}}
 function drawUnit(x,u,t){let[a,b]=px(x);if(u.at!==undefined){const k=Math.min(1,(t-u.at)/260);if(k<1){const e=1-(1-k)**3;a+=u.ax*(1-e);b+=u.ay*(1-e)}}
  const T=UT[u.t],emb=T.k==='land'&&x.sea,g=ctx,spent=u.mv&&u.ac&&u.o===player;
  const ring=u.o===player?'#ffd65a':fac[u.o]===fac[player]?'#e8f0ff':fac[u.o]==='X'?'#cfc6b0':'#ff5a45';
@@ -406,9 +472,20 @@ function draw(){const t=now();if(baseDirty)drawBase();
   const fs=x.cap?10:8.5,y=b+S*.98;ctx.font=`${x.cap?900:700} ${fs}px "Zen Kaku Gothic New",sans-serif`;const w=ctx.measureText(x.name).width+8;
   ctx.fillStyle=x.cap?'rgba(60,40,8,.85)':'rgba(14,12,10,.72)';ctx.beginPath();ctx.roundRect(a-w/2,y-fs*.7,w,fs*1.4,3);ctx.fill();if(x.cap){ctx.strokeStyle='rgba(255,214,90,.8)';ctx.lineWidth=.8;ctx.stroke()}
   ctx.fillStyle=x.cap?'#ffe7a0':'#efe8d6';ctx.fillText(x.name,a,y+.5)}}
+ const af={};for(const p of AIR)(af[p.b]=af[p.b]||[]).push(p);
+ for(const k in af){const x=C[k];const[a,b]=px(x);if(a<vx0||a>vx1||b<vy0||b>vy1)continue;const ps=af[k],o=ps[0].o,rdy=ps.filter(p=>!p.used).length;
+  const bx2=a-S*.98,by2=b-S*.78,w=S*.9;ctx.fillStyle=o===player?'rgba(70,52,8,.92)':fac[o]===fac[player]?'rgba(30,40,55,.9)':'rgba(70,16,12,.9)';ctx.beginPath();ctx.roundRect(bx2,by2,w,S*.46,4);ctx.fill();
+  ctx.strokeStyle=o===player?'#ffd65a':fac[o]===fac[player]?'#cfe0ff':'#ff6a55';ctx.lineWidth=.9;ctx.stroke();ctx.drawImage(planeTop('ftr',o),bx2+1,by2-1,S*.5,S*.5);
+  ctx.fillStyle='#fff';ctx.font='900 9px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText((o===player?rdy+'/':'')+ps.length,bx2+w*.7,by2+S*.24)}
+ for(const x of RB){const[a,b]=px(x);hexP(ctx,a,b,S-2.5);ctx.strokeStyle=`rgba(110,190,255,${pulse})`;ctx.lineWidth=3.5;ctx.stroke()}
+ if(sortie){const[a,b]=px(C[sortie.b]);ctx.strokeStyle='rgba(255,214,90,.35)';ctx.setLineDash([5,5]);ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(a,b,UT[sortie.t].rng*S*SQ,0,7);ctx.stroke();ctx.setLineDash([]);
+  if(pend){const[a2,b2]=px(pend);ctx.strokeStyle='rgba(255,90,60,.8)';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(a2,b2);ctx.stroke();ctx.setLineDash([])}}
  drawMini();
- let live=Tg.length>0;
- fx=fx.filter(f=>{const k=(t-f.t0)/(f.t==='num'?1000:f.t==='shot'?260:600);if(k>=1)return false;live=true;
+ let live=Tg.length>0||RB.length>0;
+ fx=fx.filter(f=>{const k=(t-f.t0)/(f.t==='num'?1000:f.t==='shot'?260:f.t==='fly'?(f.one?800:1100):600);if(k>=1)return false;live=true;if(k<0)return true;
+  if(f.t==='fly'){const q=f.one?k:(k<.5?k*2:2-k*2),e=q*q*(3-2*q),xx=f.x+(f.x2-f.x)*e,yy=f.y+(f.y2-f.y)*e-Math.sin(q*Math.PI)*S*1.2;let an=Math.atan2(f.y2-f.y,f.x2-f.x)+Math.PI/2;if(!f.one&&k>=.5)an+=Math.PI;
+   const im=planeTop(f.tp,f.o),sz=S*(f.tp==='bmb'?1.9:1.5);ctx.save();ctx.globalAlpha=.3;ctx.translate(xx+S*.6,yy+S*1.2);ctx.rotate(an);ctx.filter='brightness(0)';ctx.drawImage(im,-sz/2,-sz/2,sz,sz);ctx.restore();ctx.filter='none';
+   ctx.save();ctx.translate(xx,yy);ctx.rotate(an);ctx.drawImage(im,-sz/2,-sz/2,sz,sz);ctx.restore();return true}
   if(f.t==='boom'){ctx.globalAlpha=1-k;ctx.fillStyle='#ffb347';ctx.beginPath();ctx.arc(f.x,f.y,S*(.3+k*.9),0,7);ctx.fill();ctx.fillStyle='#fff3c4';ctx.beginPath();ctx.arc(f.x,f.y,S*.5*(1-k),0,7);ctx.fill()}
   else if(f.t==='shot'){ctx.globalAlpha=1-k;ctx.strokeStyle='#fff1b0';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(f.x,f.y);ctx.lineTo(f.x+(f.x2-f.x)*Math.min(1,k*2),f.y+(f.y2-f.y)*Math.min(1,k*2));ctx.stroke()}
   else{ctx.globalAlpha=k<.7?1:(1-k)/.3;ctx.font='900 15px "Zen Kaku Gothic New",sans-serif';ctx.textAlign='center';ctx.lineWidth=3.5;ctx.strokeStyle='#000';ctx.strokeText(f.v,f.x,f.y-k*26);ctx.fillStyle=f.col;ctx.fillText(f.v,f.x,f.y-k*26)}
@@ -427,12 +504,19 @@ function ui(){$('who').innerHTML=flag(player)+esc(NA[player].n);
  const info=$('info'),acts=$('acts');acts.innerHTML='';
  if(busy){info.innerHTML='<span class="h">他国が行動中…</span>';return}
  if(!sel){info.innerHTML='<span class="h">作戦指令</span><br>部隊か領土をタップしてください。ピンチ・ドラッグで地図を移動できます。';return}
+ if(sortie){const p=sortie,P=UT[p.t],L=tech[p.o][p.t];let s=`<span class="h">${flag(p.o)} ${P.n}　出撃準備</span><span class="tag">${esc(C[p.b].name)}飛行場</span><br>HP ${p.hp}/${P.hp}　攻${Math.round(P.atk*(1+.12*L))}　作戦半径${P.rng}${p.g?`<br><img class="pt" src="${por(p.g)}" alt=""><span class="gen">将軍 ${esc(p.g.n)} ${'★'.repeat(p.g.s)}</span> ${skl(p.g)}`:''}<br><span style="color:var(--ac)">赤枠の敵をタップで攻撃目標に、青枠の飛行場をタップで移動します</span>`;
+  if(pend&&pend.u){const e=est(p,C[p.b],pend.u,pend),lo=Math.round(e*.85),hi=Math.round(e*1.15);const icp=AIR.some(f=>f.t==='ftr'&&hostile(f.o,p.o)&&!f.ic&&hexDist(C[f.b],pend)<=UT.ftr.rng);
+   s+=`<br><span class="pv">▶ ${esc(NA[pend.u.o].n)}の${UT[pend.u.t].n}（HP ${pend.u.hp}）を${p.t==='bmb'?'爆撃':'攻撃'}：予想 ${lo}〜${hi}${lo>=pend.u.hp?'（撃破確実）':''}${icp?'　⚠敵戦闘機の迎撃圏内':''}</span>`;
+   const b=document.createElement('button');b.className='go';b.textContent='出撃する';b.onclick=()=>{const T=pend;pend=null;const tgt=T;const pl=sortie;sortie=null;airStrike(pl,tgt);sel=C[pl.b]||sel;refresh()};acts.appendChild(b)}
+  if(!p.g&&(POOL[player]||[]).some(g=>!g.cd&&g.pt==='air')){const b=document.createElement('button');b.className='gb';b.textContent='将軍を任命する';b.onclick=()=>genUI({plane:p});acts.appendChild(b)}
+  const c=document.createElement('button');c.textContent='やめる';c.onclick=()=>{sortie=null;pend=null;refresh()};acts.appendChild(c);
+  info.innerHTML=s;return}
  const x=sel;let s='';
  if(x.land){s=`<span class="h">${flag(x.o)} ${esc(x.name||NA[x.o].n+'領')}</span><span class="tag">${TNAME[x.ter]}${x.ter!=='plain'&&x.ter!=='desert'?' 防+'+Math.round((TDEF[x.ter]-1)*100)+'%':''}</span>${x.cap?'<span class="tag">首都</span>':x.city?'<span class="tag">都市</span>':''}${x.name?`<span class="tag">${esc(NA[x.o].n)}</span>`:''}`}
  else s='<span class="h">海域</span>';
  if(x.u){const u=x.u,T=UT[u.t];const L=tech[u.o][u.t];
   s+=`<br>${esc(NA[u.o].n)}の${T.n}${T.k==='land'&&!x.land?'（輸送中）':''}　HP ${u.hp}/${T.hp}　攻${Math.round(T.atk*(1+.12*L))}　移${T.k==='land'&&x.sea?EMV:T.mv}${T.rng>1?'　射程2':''}${L?'　研究Lv'+L:''}`;
-  if(u.g)s+=`<br><span class="gen">将軍 ${esc(u.g.n)} ${'★'.repeat(u.g.s)}</span> ${skl(u.g)}`;
+  if(u.g)s+=`<br><img class="pt" src="${por(u.g)}" alt=""><span class="gen">将軍 ${esc(u.g.n)} ${'★'.repeat(u.g.s)}</span> ${skl(u.g)}`;
   if(u.o===player)s+=`　<span style="color:var(--ac)">${u.mv&&u.ac?'行動済み':u.mv?'攻撃のみ可':'行動可能'}</span>`}
  if(pend&&sel.u&&pend.u){const e=est(sel.u,sel,pend.u,pend);const lo=Math.round(e*.85),hi=Math.round(e*1.15);
   const adj=sel.adj.includes(pend);const rem=Math.max(0,pend.u.hp-e);const ret=adj&&rem>0?Math.round(est({...pend.u,hp:rem},pend,sel.u,sel)*.5):0;
@@ -444,12 +528,16 @@ function ui(){$('who').innerHTML=flag(player)+esc(NA[player].n);
   b.onclick=()=>{declare(player,x.o);sfx('turn');refresh()};acts.appendChild(b);return}
  if(x.u&&x.u.o===player&&!x.u.g&&x.land&&x.city&&x.o===player&&(POOL[player]||[]).some(g=>!g.cd)){const b=document.createElement('button');b.className='gb';b.textContent='将軍を任命する';b.onclick=()=>genUI(x);acts.appendChild(b)}
  if(x.u&&x.u.g&&x.u.o===player){const b=document.createElement('button');b.className='gb';b.textContent=`${x.u.g.n}のスキル`;b.onclick=()=>genUI(null,x.u.g);acts.appendChild(b)}
- if(x.land&&x.o===player&&x.city&&!x.u){for(const t of TYPES){const b=document.createElement('button');const sp=t==='ship'?seaSpot(x):null;
+ if(x.land&&x.city){const ps=planesAt(x.k);if(ps.length||x.o===player){info.innerHTML+=`<br><span class="tag">飛行場 ${ps.length}/${acap(x)}</span>`+(ps.length&&ps[0].o!==player?` ${esc(NA[ps[0].o].n)}の航空機 ${ps.length}機`:'')}
+  if(x.o===player&&!busy&&!over){for(const p of ps.filter(p=>p.o===player)){const b=document.createElement('button');b.className='air';b.disabled=p.used;b.innerHTML=`${UT[p.t].n}${p.g?' ★'+p.g.s:''}<small>${p.used?'出撃済':'HP'+p.hp+'・出撃'}</small>`;b.onclick=()=>{sortie=p;pend=null;sfx('click');refresh()};acts.appendChild(b)}
+   if(ps.length<acap(x))for(const t of AIRT){const b=document.createElement('button');b.className='air';b.innerHTML=`${UT[t].n}を生産<small>${UT[t].cost}</small>`;b.disabled=gold[player]<UT[t].cost;b.onclick=()=>{buyPlane(x,t,player);log(`${x.name}の飛行場に${UT[t].n}を配備した（次のターンから出撃可能）`);refresh()};acts.appendChild(b)}}}
+ if(x.land&&x.o===player&&x.city&&!x.u){for(const t of GROUND){const b=document.createElement('button');const sp=t==='ship'?seaSpot(x):null;
   b.innerHTML=`${UT[t].n}<small>${UT[t].cost}</small>`;b.disabled=gold[player]<UT[t].cost||(t==='ship'&&!sp);
   b.onclick=()=>{gold[player]-=UT[t].cost;if(t==='ship'){spawn(sp,t,player,true);sel=sp}else spawn(x,t,player,true);log(`${UT[t].n}を配備した`);refresh()};acts.appendChild(b)}}}
-function refresh(){const mine=sel&&sel.u&&sel.u.o===player&&!busy&&!over;R=mine?reach(sel):null;Tg=mine?targetsFrom(sel,sel.u):[];if(!Tg.includes(pend))pend=null;ui();draw();loop()}
+function refresh(){if(sortie&&(!AIR.includes(sortie)||sortie.used||busy||over))sortie=null;if(sortie){R=null;Tg=strikeTargets(sortie);RB=rebaseTargets(sortie)}else{const mine=sel&&sel.u&&sel.u.o===player&&!busy&&!over;R=mine?reach(sel):null;Tg=mine?targetsFrom(sel,sel.u):[];RB=[]}if(!Tg.includes(pend))pend=null;ui();draw();loop()}
 function doAttack(t){const r=attack(sel,t);sel=r;pend=null;refresh()}
 function tap(x){if(busy||over)return;actx();
+ if(sortie){if(Tg.includes(x)){pend=x;sfx('click');return refresh()}if(RB.includes(x)){const p=sortie;sortie=null;rebase(p,x);sel=x;log(`${UT[p.t].n}を${x.name}の飛行場へ移動した`);return refresh()}sortie=null;pend=null}
  if(sel&&sel.u&&sel.u.o===player){
   if(Tg.includes(x)){if(pend===x)return doAttack(x);pend=x;return refresh()}
   if(R&&R.has(x.k)){sfx('move');doMove(sel,x);sel=over?null:x;pend=null;return refresh()}}
@@ -463,7 +551,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function banner(a,b){$('bnA').textContent=a;$('bnB').textContent=b;$('banner').classList.add('on');setTimeout(()=>$('banner').classList.remove('on'),1500)}
 $('end').onclick=async()=>{if(busy||over)return;busy=true;sel=null;pend=null;refresh();
  for(const n of ORDER){if(dead[n]||n===player)continue;if(fac[n]==='X'){aiTurn(n);continue}
-  const has=CL.some(x=>x.u&&x.u.o===n);aiTurn(n);if(has){draw();loop();await wait(260)}if(over)break}
+  const has=CL.some(x=>x.u&&x.u.o===n)||AIR.some(p=>p.o===n);aiTurn(n);if(has){draw();loop();await wait(260)}if(over)break}
  if(!over){newTurn();save();sfx('turn');banner(dateStr(turn),`${NA[player].n}のターン　収入 +${income(player)}`)}
  busy=false;refresh()};
 $('nx').onclick=()=>{const list=CL.filter(x=>x.u&&x.u.o===player&&(!x.u.mv||(!x.u.ac&&targetsFrom(x,x.u).length)));
@@ -471,14 +559,14 @@ $('nx').onclick=()=>{const list=CL.filter(x=>x.u&&x.u.o===player&&(!x.u.mv||(!x.
  const i=sel?list.indexOf(sel):-1;sel=list[(i+1)%list.length];pend=null;center(sel);refresh()};
 $('home').onclick=()=>{const c=C[CAP[player]];if(c){center(c);draw()}};
 // research
-function resUI(){$('resList').innerHTML=TYPES.map(t=>{const L=tech[player][t],c=RESC[t]*(L+1);
+function resUI(){$('resList').innerHTML=Object.keys(RESC).map(t=>{const L=tech[player][t],c=RESC[t]*(L+1);
  return`<div class="row"><b>${UT[t].n}</b><span class="st">${'★'.repeat(L)}${'☆'.repeat(3-L)}</span><button data-t="${t}" ${L>=3||gold[player]<c?'disabled':''}>${L>=3?'完了':c}</button></div>`}).join('')}
-function genUI(x,show){const L=$('genList');let h='';
- if(show)h=`<div class="gcard"><b>${esc(show.n)} <span class="st">${'★'.repeat(show.s)}</span></b><div>攻撃+${show.s*6}%・防御+${show.s*5}%</div>${Object.entries(show.sk).map(([k,v])=>`<div class="sd"><b>${SK[k][0]}${k==='mob'?'':' Lv'+v}</b>　${SK[k][1].replace('{}',SK[k][2]*v)}</div>`).join('')}</div>`;
- else{const own=[];for(const c of CL)if(c.u&&c.u.o===player&&c.u.g)own.push([c.u.g,UT[c.u.t].n+'を指揮中']);for(const g of POOL[player]||[])own.push([g,g.cd?`負傷療養中（あと${g.cd}ターン）`:'待機中']);
-  h=own.length?own.map(([g,st])=>`<div class="gcard${x&&!g.cd&&st==='待機中'?' pick':''}" data-n="${esc(g.n)}"><b>${esc(g.n)} <span class="st">${'★'.repeat(g.s)}</span></b><small>${st}</small><div>${skl(g)}</div></div>`).join(''):'<p>将軍がいません。</p>'}
+function genUI(x,show){const L=$('genList');let h='';const pl=x&&x.plane;
+ if(show)h=`<div class="gcard"><img class="ptl" src="${por(show)}" alt=""><b>${esc(show.n)} <span class="st">${'★'.repeat(show.s)}</span></b><div>攻撃+${show.s*6}%・防御+${show.s*5}%</div>${Object.entries(show.sk).map(([k,v])=>`<div class="sd"><b>${SK[k][0]}${k==='mob'?'':' Lv'+v}</b>　${SK[k][1].replace('{}',SK[k][2]*v)}</div>`).join('')}</div>`;
+ else{const own=[];for(const c of CL)if(c.u&&c.u.o===player&&c.u.g)own.push([c.u.g,UT[c.u.t].n+'を指揮中']);for(const p of AIR)if(p.o===player&&p.g)own.push([p.g,UT[p.t].n+'を指揮中']);for(const g of POOL[player]||[])own.push([g,g.cd?`負傷療養中（あと${g.cd}ターン）`:'待機中']);
+  if(x)own.sort((a,b)=>(b[1]==='待機中')-(a[1]==='待機中'));h=own.length?own.map(([g,st])=>`<div class="gcard${x&&!g.cd&&st==='待機中'&&(pl?g.pt==='air':g.pt!=='air'||true)?' pick':''}" data-n="${esc(g.n)}"><img class="ptl" src="${por(g)}" alt=""><b>${esc(g.n)} <span class="st">${'★'.repeat(g.s)}</span></b><small>${st}</small><div>${skl(g)}</div></div>`).join(''):'<p>将軍がいません。</p>'}
  L.innerHTML=h;$('genT').textContent=show?'将軍':x?'任命する将軍を選択':'将軍一覧';
- L.onclick=e=>{const c=e.target.closest('.pick');if(!c||!x)return;const g=(POOL[player]||[]).find(g=>g.n===c.dataset.n);if(g&&appoint(x,g)){log(`${g.n}を${UT[x.u.t].n}の指揮官に任命した`);sfx('turn')}$('gens').classList.add('hide');refresh()};
+ L.onclick=e=>{const c=e.target.closest('.pick');if(!c||!x)return;const g=(POOL[player]||[]).find(g=>g.n===c.dataset.n);if(g&&pl){POOL[player].splice(POOL[player].indexOf(g),1);pl.g=g;log(`${g.n}を${UT[pl.t].n}の指揮官に任命した`);sfx('turn')}else if(g&&appoint(x,g)){log(`${g.n}を${UT[x.u.t].n}の指揮官に任命した`);sfx('turn')}$('gens').classList.add('hide');refresh()};
  $('gens').classList.remove('hide')}
 $('genClose').onclick=()=>$('gens').classList.add('hide');
 $('mGen').onclick=()=>{$('menu').classList.add('hide');genUI(null)};
